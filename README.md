@@ -1,80 +1,107 @@
 # Apply Flow
 
-An autonomous AI agent for discovering jobs, evaluating opportunities, and automating the job application workflow.
+Apply Flow interactively finds job opportunities, ranks them by estimated similarity to a candidate profile, and creates resumes tailored to selected job descriptions. It saves search results locally for review; it does **not** submit applications.
 
-## 🎯 Core Motto
-**Search | Understand | Match | Prepare**
+## Features
 
-The main objective of this repository is to fully automate your job search pipeline:
-1. **Search**: Find jobs based on a specific title and location (e.g., LinkedIn).
-2. **Match**: Scrape the full job description and evaluate it against your personal `about_me.md` profile using local LLMs.
-3. **Save**: Store discovered jobs in `jobs.db` and export them to `jobs.json` for later resume generation.
+- **Job search and fit estimates:** Search LinkedIn by role and location, collect up to five listings, retrieve descriptions when available, and compare them with `about_me.md` using the local Ollama model. Match percentages are estimates, not hiring decisions.
+- **Local job tracking:** Save listings in `jobs.db`, export them to `jobs.json`, and deduplicate by application URL. Missing descriptions are reported as unavailable when possible.
+- **Tailored resumes:** Generate LaTeX resumes from the candidate profile and saved job descriptions. Resume generation processes at most two jobs per run. The web UI requires the user to click **Generate resumes**; applications are never submitted.
+- **Planner and local execution trace:** A deterministic planner routes greetings and capabilities questions to the greeting role, job searches to the job-search role, and factual questions to the knowledge base. Unsupported requests do not call a tool. Each response shows its plan and a trace ID; observable events are saved in `.apply-flow/traces.jsonl` without storing the full user message.
+- **Cited local knowledge base:** Ask factual questions about `about_me.md` or the top-level `docs/*.md` files. Apply Flow maintains a local SQLite inverted index at `.apply-flow/knowledge.db`, refreshes it when a source changes, cites file paths and line ranges, and says “I don't know” when the indexed sources do not support an answer.
+- **MCP tool server:** The optional stdio server exposes `search_local_knowledge(question)` to MCP-compatible hosts. It uses the same local index and citations as the app.
+- **Optional LangSmith tracing:** With the SDK and credentials configured, chat responses include a LangSmith trace link. The trace shows planner and role/retrieval spans; prompts and answer content are redacted before upload.
+- **Project records:** The capability map records current boundaries and two repairs. Standards cards and the data governance map describe handling rules and the resume-generation approval gate.
 
-The current workflow discovers relevant opportunities, evaluates their fit, and stores them locally. Applications are not submitted automatically.
+## Setup
 
----
+Use Python 3.10 or newer for the complete agent workflow and optional MCP/LangSmith integrations.
 
-## 🚀 Requirements & Setup
+1. Clone the repository and enter its directory:
 
-This agent runs completely locally. You will need to set up the following dependencies:
+   ```bash
+   git clone https://github.com/frreyamehta/ApplyFlow.git
+   cd ApplyFlow
+   ```
 
-### 1. Ollama (LLM Engine)
-The agent relies on [Ollama](https://ollama.com/) to analyze job descriptions and compute match percentages against your profile. 
-- Install Ollama from [ollama.com](https://ollama.com/download).
-- The project specifically requires the **Qwen 2.5 (7B)** model. Download it by running:
-  ```bash
-  ollama pull qwen2.5:7b
-  ```
+2. Create and activate a virtual environment:
 
-### 2. Candidate Profile Setup
-Create an `about_me.md` file in the root directory of this project. Fill this file with your skills, experience, education, and resume details. The AI will read this file to determine how well you match a job.
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
 
-### 3. LaTeX Compiler (Resume Generation)
-The project can dynamically generate tailored PDF resumes by invoking the system `pdflatex` executable directly. You must install a LaTeX distribution; no Python `pdflatex` package is needed:
-- **Windows:** Install [MiKTeX](https://miktex.org/download) or [TeX Live](https://tug.org/texlive/windows.html). Ensure the installation adds `pdflatex` to your system `PATH`.
-- **macOS:** Install [MacTeX](https://tug.org/mactex/): `brew install --cask mactex`
-- **Linux:** Install TeX Live via your package manager (e.g., `sudo apt install texlive-full` for Ubuntu/Debian).
+   On Windows PowerShell, activate it with `.venv\Scripts\Activate.ps1`.
 
-### 4. Project Installation
-Install the Python project and its dependencies in editable mode:
-```bash
-pip install -e .
-```
-*(Ensure Playwright browsers are installed for the web scraper: `playwright install chromium`)*
+3. Install the project, agent runtime packages, and browser driver:
 
----
+   ```bash
+   python -m pip install --upgrade pip
+   pip install -e .
+   pip install google-adk playwright python-dotenv
+   playwright install chromium
+   ```
 
-## 🛠️ How to Run
+4. Install [Ollama](https://ollama.com/) and download the model used by the agents:
 
-You can run the agent directly from your terminal.
+   ```bash
+   ollama pull qwen2.5:7b
+   ollama list
+   ```
 
-**Run interactively (Chat Mode):**
-Launch the interactive coordinator agent to search and store jobs. It saves results to `jobs.db` and exports them to `jobs.json`; it does not submit applications:
+   Keep Ollama running while using Apply Flow. Its desktop app usually starts the service automatically; otherwise, start it in a separate terminal with `ollama serve`.
+
+5. Create `about_me.md` in the project root with accurate profile details. It is intentionally ignored by Git and must be created locally.
+
+6. PDF generation is enabled by default in `config.json`. Install a LaTeX distribution with `pdflatex` (for example, MacTeX, MiKTeX, or TeX Live). If Apply Flow cannot find it, add its full path to the ignored `.env` file:
+
+   ```dotenv
+   PDFLATEX_PATH=/full/path/to/pdflatex
+   ```
+
+   To skip PDFs, set `"compile_pdf": false` in `config.json`.
+
+## Run the app
+
+With the virtual environment active and Ollama running, start the interactive terminal chat:
+
 ```bash
 apply-flow
 ```
-*Example prompt: "Search for flutter engineer roles in bengaluru"*
 
-**Run the local web UI:**
+Example prompts:
+
+```text
+Find backend engineer jobs in Dubai
+What programming languages are listed in my profile?
+What can you do?
+```
+
+Start the local web UI:
+
 ```bash
 apply-flow-ui
 ```
-This opens a browser at `http://127.0.0.1:8000` with an interactive chat, saved jobs list, and resume generation button. Stop the server with `Ctrl+C` in the terminal.
 
-You can also ask factual questions about the candidate profile or project documentation. Answers cite the local source file and line range; when the saved knowledge index does not support an answer, the assistant says “I don't know.” The index is stored locally in `.apply-flow/knowledge.db` and refreshes when its source files change.
+The UI opens at `http://127.0.0.1:8000`. It includes chat, saved job cards, and the **Generate resumes** approval button. Keep the terminal running while using the UI; stop the server with `Ctrl+C`.
+
+Resume generation can also be run directly from the activated environment:
+
+```bash
+python -m apply_for_job.generate_resumes
+```
+
+## Optional integrations
 
 ### MCP server
 
-Apply Flow exposes the same local knowledge lookup as an MCP tool over stdio. MCP support is optional and requires Python 3.10 or newer (the rest of the project retains its Python 3.8 minimum):
+Install the MCP extra on Python 3.10 or newer (from the activated project environment):
 
 ```bash
 pip install -e ".[mcp]"
-apply-flow-mcp
 ```
 
-Configure your MCP host to launch `apply-flow-mcp` as a stdio server. It exposes `search_local_knowledge(question)`, which searches the local profile and project documentation, returns file and line citations, and abstains when the index lacks evidence. The server does not submit applications or access remote services.
-
-Generic host configuration:
+Configure an MCP-compatible host to start `apply-flow-mcp` as a stdio server. Example host configuration:
 
 ```json
 {
@@ -87,15 +114,17 @@ Generic host configuration:
 }
 ```
 
+The server provides one tool, `search_local_knowledge(question)`. It searches the local profile and project documentation, returns cited passages, or abstains. It does not submit applications or access remote services.
+
 ### LangSmith traces
 
-Install the optional tracing dependency on Python 3.10 or newer:
+Install the observability extra on Python 3.10 or newer (from the activated project environment):
 
 ```bash
 pip install -e ".[observability]"
 ```
 
-Add these settings to the ignored local `.env` file, using your LangSmith API key:
+Add these settings to the ignored local `.env` file:
 
 ```dotenv
 LANGSMITH_TRACING=true
@@ -103,29 +132,37 @@ LANGSMITH_API_KEY=your-langsmith-api-key
 LANGSMITH_PROJECT=apply-flow
 ```
 
-Start the CLI or web UI and send a request. Its response includes the LangSmith trace URL when the run is recorded. Traces contain the planner's intent and steps and the role execution spans; user messages and answer contents are redacted before upload. Without the optional dependency and credentials, the workflow continues locally and reports that tracing is inactive.
+Run a CLI or web chat request. Its response includes the LangSmith trace URL when the run is recorded. Trace inputs and outputs are redacted; trace metadata is sent to the configured LangSmith project only when tracing is enabled. If tracing is not configured, requests still run locally and the response explains what is missing.
 
-To generate tailored resumes later from the saved `jobs.json` file, run:
-```bash
-python -m apply_for_job.generate_resumes
-```
+## Local files
 
-**Run with arguments:**
-```bash
-apply-flow "software engineer python" -l "Bangalore, Remote"
-```
+| Path | Purpose |
+|---|---|
+| `about_me.md` | Candidate profile used for fit scoring, knowledge lookup, and resume drafting; ignored by Git |
+| `jobs.db` | Persistent job records |
+| `jobs.json` | Export used by resume generation |
+| `resume/` | Generated LaTeX and optional PDF files; ignored by Git |
+| `.apply-flow/knowledge.db` | Saved local knowledge index; rebuilt when indexed sources change |
+| `.apply-flow/traces.jsonl` | Local planner and execution events; excludes full user messages |
+| `config.json` | Resume LaTeX and PDF generation options |
 
----
+## Limits and safety
 
-## 👨‍💻 Development
+- LinkedIn can change its page structure or block searches, so results and descriptions may be incomplete.
+- A search collects at most five listings; resume generation processes at most two saved jobs.
+- Fit percentages are local-model estimates. Missing descriptions or profile data can prevent useful scoring.
+- Generated resumes are drafts for the candidate to review. The active workflow does not apply to jobs or send resumes to employers.
+- LangSmith is an external service. Only use tracing if you are comfortable sending the redacted trace metadata described above.
+
+## Project documentation
+
+- [Project spec, tools, and golden tasks](docs/PROJECT_SPEC.md)
+- [Capability map and recorded repairs](docs/CAPABILITY_MAP.md)
+- [Standards cards and data governance map](docs/STANDARDS_AND_DATA_GOVERNANCE.md)
+
+## Development
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
-
-## Project documentation
-
-- [Project spec and golden tasks](docs/PROJECT_SPEC.md)
-- [Capability map and recorded repairs](docs/CAPABILITY_MAP.md)
-- [Standards cards and data governance map](docs/STANDARDS_AND_DATA_GOVERNANCE.md)

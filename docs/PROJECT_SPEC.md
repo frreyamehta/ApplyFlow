@@ -25,7 +25,9 @@ These are end-to-end acceptance tasks for the intended user workflow.
 
 ## Planner and execution trace
 
-The CLI and local web UI use the deterministic planner in `src/apply_for_job/planning.py`. It classifies each message as a greeting/capabilities question, a job search, a knowledge question, or unsupported; it selects at most one role and lists the bounded steps before execution. Unsupported requests do not call a tool. Search plans cap listing collection at five and retain the existing deduplication behavior.
+The CLI and local web UI use the deterministic planner in `src/apply_for_job/planning.py`. It returns a fixed capabilities response, routes greetings to the greeting role, job searches to the job-search role, and factual questions to the knowledge base. Unsupported requests do not call a tool. Each response lists its bounded plan before execution; search plans cap listing collection at five and retain the existing deduplication behavior.
+
+Capability questions such as “What can you do?” always list the same three functions: search and rank jobs against the profile, answer cited questions from the profile/project docs, and draft resumes tailored to saved job descriptions. This response does not invoke a model or role.
 
 Knowledge questions use `src/apply_for_job/knowledge_base.py`. A local SQLite inverted index is saved under `.apply-flow/knowledge.db` and refreshed when an indexed source changes. Answers quote retrieved passages and include source paths and line ranges. The retriever abstains when it cannot find enough matching terms; it does not generate unsupported answers. The index covers the candidate profile and top-level project documentation only.
 

@@ -21,16 +21,36 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TRACE_FILE = PROJECT_ROOT / ".apply-flow" / "traces.jsonl"
 
 
+def _is_capabilities_question(message):
+    patterns = (
+        r"\bwhat can (?:you|apply flow) do\b",
+        r"\bwhat do you do\b",
+        r"\bwhat are you able to do\b",
+        r"\bhow can you help(?: me)?\b",
+        r"\bwhat can you help me with\b",
+        r"\bcan you help(?: me)?[?.! ]*$",
+        r"\bwhat do you offer\b",
+        r"\bhow do you work\b",
+        r"\bwhat (?:are|is) (?:your|the) (?:(?:main|major|three|3) )?(?:capabilities|features|functions|functionalities)\b",
+        r"\b(?:list|describe|explain|summarize)\b.{0,30}\b(?:capabilities|features|functions|functionalities|things you can do)\b",
+        r"\bwhat are your (?:main|major|three|3) functionalities\b",
+    )
+    return any(re.search(pattern, message) for pattern in patterns)
+
+
 @traced_operation("Apply Flow planner", safe_output=True)
 def plan_request(message):
     """Choose a supported role and list bounded, user-visible work steps."""
     normalized = message.strip().lower()
-    if re.fullmatch(r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*", normalized) or "what can you do" in normalized:
-        intent = "greeting"
-        steps = ["Classify the request as a greeting or capabilities question", "Delegate to the greeting role"]
-    elif re.search(r"\b(search|find|look for|show me|search for|apply for)\b", normalized) and re.search(r"\b(job|jobs|role|roles|position|positions|work|opportunities)\b", normalized):
+    if re.search(r"\b(search|find|look for|show me|search for|apply for)\b", normalized) and re.search(r"\b(job|jobs|role|roles|position|positions|work|opportunities)\b", normalized):
         intent = "job_search"
         steps = ["Classify the request as a job search", "Delegate once to the job search role", "Search up to five listings, save and deduplicate results", "Summarize the result or report a failure"]
+    elif _is_capabilities_question(normalized):
+        intent = "capabilities"
+        steps = ["Classify the request as a capabilities question", "Return the fixed list of three core functions without calling a model or tool"]
+    elif re.fullmatch(r"(?:hi|hello|hey|good morning|good afternoon|good evening)[!. ]*", normalized):
+        intent = "greeting"
+        steps = ["Classify the request as a greeting", "Delegate to the greeting role"]
     elif re.search(r"\b(what|which|who|where|when|why|how|tell me|list|describe|explain|summarize|according to|in my profile|in this project)\b", normalized) or "?" in normalized:
         intent = "knowledge"
         steps = ["Classify the request as a knowledge question", "Retrieve matching passages from the saved local index", "Cite source file and line ranges, or abstain if evidence is insufficient"]
@@ -38,6 +58,14 @@ def plan_request(message):
         intent = "unsupported"
         steps = ["Check whether the request matches a supported job search or greeting", "Explain the supported actions without calling a tool"]
     return {"intent": intent, "steps": steps}
+
+
+CAPABILITIES_RESPONSE = """I can help with three main things:
+1. Search for jobs by role and location, estimate profile fit, and save listings for review.
+2. Answer factual questions about your profile and project docs with citations, or say “I don't know” when the sources do not support an answer.
+3. Draft resumes tailored to saved job descriptions for you to review.
+
+I do not submit job applications."""
 
 
 @traced_operation("Greeting role")
@@ -74,7 +102,10 @@ async def _handle_request(message):
     trace_id = uuid.uuid4().hex[:12]
     _write_trace(trace_id, plan["intent"], "plan_created", "ok")
 
-    if plan["intent"] == "greeting":
+    if plan["intent"] == "capabilities":
+        role, operation = None, "capabilities_response"
+        fallback = CAPABILITIES_RESPONSE
+    elif plan["intent"] == "greeting":
         role, operation = _run_greeting_role, "delegate_greeting"
         fallback = "I can help search for jobs by role and location."
     elif plan["intent"] == "job_search":
@@ -87,7 +118,10 @@ async def _handle_request(message):
         role, operation = None, "no_tool_called"
         fallback = "I can greet you, explain what I do, or search for jobs by role and location."
 
-    if plan["intent"] == "knowledge":
+    if plan["intent"] == "capabilities":
+        status, result = "ok", CAPABILITIES_RESPONSE
+        _write_trace(trace_id, plan["intent"], operation, status)
+    elif plan["intent"] == "knowledge":
         try:
             result = answer_question(message)
             status = "ok" if not result.startswith("I don't know") else "abstained"

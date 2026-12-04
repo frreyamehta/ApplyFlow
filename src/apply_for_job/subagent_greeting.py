@@ -17,7 +17,7 @@ def reset_greeting_flag():
 
 async def run_greeting_agent(query: str) -> str:
     """
-    Call this tool ONLY when the user sends a greeting (like "hi", "hello") or asks "what can you do?".
+    Call this tool ONLY when the user sends a simple greeting (like "hi" or "hello").
     Do NOT call this tool for job searches.
     """
     global _greeting_called_this_turn
@@ -29,7 +29,7 @@ async def run_greeting_agent(query: str) -> str:
         name="greeting_subagent",
         model="ollama/qwen2.5:7b",
         instruction="""You are a helpful greeting sub-agent.
-        The user has sent a greeting or asked what you can do.
+        The user has sent a greeting.
         Politely greet them and explain that you are a job searching and applying assistant.
         You can help them search for jobs on LinkedIn by role and location, and store them in a database.
         """,

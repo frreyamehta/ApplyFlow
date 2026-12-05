@@ -25,7 +25,15 @@ async def run_chat():
             print("Goodbye!")
             break
         if user_input.strip():
-            print("Assistant: " + await handle_request(user_input))
+            result = await handle_request(user_input)
+            if result["plan"]:
+                print("[Plan] " + " → ".join(result["plan"]))
+            print(f"[Execution] {result['status']} (trace {result['trace_id']})")
+            if result.get("langsmith_trace"):
+                print(f"[LangSmith trace] {result['langsmith_trace']}")
+            elif result.get("tracing_note"):
+                print(f"[LangSmith] {result['tracing_note']}")
+            print("Assistant: " + result["message"])
 
 
 def main():

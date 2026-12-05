@@ -25,7 +25,7 @@ These are end-to-end acceptance tasks for the intended user workflow.
 
 ## Planner and execution trace
 
-The CLI and local web UI use the deterministic planner in `src/apply_for_job/planning.py`. It returns a fixed capabilities response, routes greetings to the greeting role, job searches to the job-search role, and factual questions to the knowledge base. Unsupported requests do not call a tool. Each response lists its bounded plan before execution; search plans cap listing collection at five and retain the existing deduplication behavior.
+The CLI and local web UI use the deterministic planner in `src/apply_for_job/planning.py`. Greetings receive an immediate fixed “Hello!” response with three capabilities; capabilities questions receive the same list without the greeting. Job searches route to the job-search role, and factual questions route to the knowledge base. Unsupported requests do not call a tool. Each response lists its bounded plan before execution; search plans cap listing collection at five and retain the existing deduplication behavior.
 
 Capability questions such as “What can you do?” always list the same three functions: search and rank jobs against the profile, answer cited questions from the profile/project docs, and draft resumes tailored to saved job descriptions. This response does not invoke a model or role.
 
@@ -37,7 +37,7 @@ Knowledge questions use `src/apply_for_job/knowledge_base.py`. A local SQLite in
 
 Knowledge acceptance checks: ask for a fact present in the profile and confirm the answer cites its file and line range; ask about a fact absent from all indexed files and confirm the response is “I don't know”; edit an indexed file and confirm the next knowledge lookup refreshes the saved index.
 
-Each request prints a short plan and an execution status with a trace ID. Observable events are appended to `.apply-flow/traces.jsonl` so the trace survives a restart. Records include the intent, event, status, timestamp, and trace ID; they exclude the full user message and private model reasoning. Trace write failures do not interrupt the workflow.
+The terminal prints a short plan and execution status with a trace ID, plus the LangSmith URL when available. The web UI displays only the assistant message. Observable events are appended to `.apply-flow/traces.jsonl` so the trace survives a restart. Records include the intent, event, status, timestamp, and trace ID; they exclude the full user message and private model reasoning. Trace write failures do not interrupt the workflow.
 
 When the optional LangSmith SDK is installed and `LANGSMITH_TRACING=true` plus `LANGSMITH_API_KEY` are configured, CLI and web replies include the LangSmith run URL. The trace includes planner steps and role/retrieval spans; prompt and answer contents are redacted. Without credentials, LangSmith tracing stays inactive and normal local handling continues.
 

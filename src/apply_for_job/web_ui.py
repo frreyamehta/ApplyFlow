@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import sqlite3
 import threading
 import webbrowser
@@ -15,8 +16,43 @@ UI_FILE = Path(__file__).with_name("ui") / "index.html"
 
 
 async def chat_once(message):
-    """Run one message through the deterministic planner and trace."""
-    return await handle_request(message)
+    """Run one message and return only assistant-facing text to the UI."""
+    result = await handle_request(message)
+    return _format_job_matches(result["message"])
+
+
+def _format_job_matches(reply):
+    """Convert a model-produced job-match object to readable UI text."""
+    start = reply.find("{")
+    end = reply.rfind("}")
+    if start < 0 or end < start:
+        return reply
+
+    try:
+        matches = json.loads(reply[start:end + 1])
+    except json.JSONDecodeError:
+        return reply
+    if not isinstance(matches, dict) or not matches:
+        return reply
+
+    formatted = []
+    for label, result in matches.items():
+        if not isinstance(label, str) or not isinstance(result, str):
+            return reply
+        score = re.search(r"(\d+(?:\.\d+)?)\s*%", result)
+        if not score:
+            return reply
+        title, separator, company = label.rpartition(" at ")
+        if not separator:
+            title, company = label, "Company not listed"
+        formatted.append(
+            f"- {title.strip()} at {company.strip()} — {float(score.group(1)):g}% match"
+        )
+
+    prefix = re.sub(r"```(?:json)?\s*$", "", reply[:start]).rstrip()
+    suffix = re.sub(r"^\s*```", "", reply[end + 1:]).strip()
+    sections = [section for section in (prefix, "Jobs found:\n" + "\n".join(formatted), suffix) if section]
+    return "\n\n".join(sections)
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -76,7 +112,16 @@ class AppHandler(BaseHTTPRequestHandler):
                 output = io.StringIO()
                 with contextlib.redirect_stdout(output):
                     generate_resumes()
-                return self._send_json({"output": output.getvalue()})
+                generation_log = output.getvalue()
+                if "Successfully saved LaTeX source to" in generation_log:
+                    return self._send_json({
+                        "output": (
+                            "Limiting to top 2 jobs for resume generation.\n\n"
+                            "Resume has been generated! Please paste your .tex file "
+                            "into any latex compiler."
+                        )
+                    })
+                return self._send_json({"output": generation_log})
             except SystemExit as exc:
                 return self._send_json({
                     "error": f"Resume generation exited with code {exc.code}."

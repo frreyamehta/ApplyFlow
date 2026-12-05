@@ -9,6 +9,18 @@ from .ollama import generate_resume_latex
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+
+def _next_resume_number(resume_dir):
+    """Return the first number after existing numbered resume artifacts."""
+    used_numbers = []
+    generated_extensions = {".tex", ".pdf", ".aux", ".log", ".out", ".toc"}
+    for filename in os.listdir(resume_dir):
+        stem, extension = os.path.splitext(filename)
+        if extension.lower() in generated_extensions and stem.isdigit():
+            used_numbers.append(int(stem))
+    return max(used_numbers, default=0) + 1
+
+
 def main():
     # Add TeX Live to PATH to ensure pdflatex is found
     tex_path = r"C:\texlive\2026\bin\windows"
@@ -62,6 +74,7 @@ def main():
 
     # Create resume directory
     os.makedirs(resume_dir, exist_ok=True)
+    next_resume_number = _next_resume_number(resume_dir)
 
     # Process each job
     for index, job in enumerate(process_jobs):
@@ -105,11 +118,18 @@ def main():
             print(f"Failed to generate resume.")
             continue
 
-        # Save to resume folder
-        tex_file = os.path.join(resume_dir, f"{index}.tex")
+        # Save to a new numbered file without replacing an earlier resume.
         try:
-            with open(tex_file, "w", encoding="utf-8") as f:
-                f.write(latex_content)
+            while True:
+                resume_number = next_resume_number
+                tex_file = os.path.join(resume_dir, f"{resume_number}.tex")
+                try:
+                    with open(tex_file, "x", encoding="utf-8") as f:
+                        f.write(latex_content)
+                    next_resume_number = resume_number + 1
+                    break
+                except FileExistsError:
+                    next_resume_number += 1
         except Exception as e:
             logger.error(f"Error saving file {tex_file}: {e}")
             print(f"Error saving file {tex_file}: {e}")
@@ -117,7 +137,7 @@ def main():
 
         # Compile to PDF using pdflatex directly
         if config.get("compile_pdf", True):
-            print(f"Compiling PDF for index {index} using subprocess...")
+            print(f"Compiling PDF for resume {resume_number} using subprocess...")
             try:
                 import subprocess
                 from dotenv import load_dotenv
@@ -131,7 +151,7 @@ def main():
                     capture_output=True,
                     text=True
                 )
-                print(f"Successfully compiled PDF for index {index}")
+                print(f"Successfully compiled PDF for resume {resume_number}")
             except FileNotFoundError:
                 logger.error("pdflatex executable not found at C:\\texlive\\2026\\bin\\windows\\pdflatex.exe.")
                 print("pdflatex executable not found. Please ensure MiKTeX or TeX Live is installed.")

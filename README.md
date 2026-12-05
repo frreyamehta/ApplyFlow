@@ -6,11 +6,11 @@ Apply Flow interactively finds job opportunities, ranks them by estimated simila
 
 - **Job search and fit estimates:** Search LinkedIn by role and location, collect up to five listings, retrieve descriptions when available, and compare them with `about_me.md` using the local Ollama model. Match percentages are estimates, not hiring decisions.
 - **Local job tracking:** Save listings in `jobs.db`, export them to `jobs.json`, and deduplicate by application URL. Missing descriptions are reported as unavailable when possible.
-- **Tailored resumes:** Generate LaTeX resumes from the candidate profile and saved job descriptions. Resume generation processes at most two jobs per run. The web UI requires the user to click **Generate resumes**; applications are never submitted.
-- **Planner and local execution trace:** A deterministic planner gives capability questions the same fixed list of three core functions, routes greetings to the greeting role, job searches to the job-search role, and factual questions to the knowledge base. Unsupported requests do not call a tool. Each response shows its plan and a trace ID; observable events are saved in `.apply-flow/traces.jsonl` without storing the full user message.
+- **Tailored resumes:** Generate LaTeX resumes from the candidate profile and saved job descriptions. Resume generation processes at most two jobs per run and uses the next available numbered filename so earlier resumes are preserved. The web UI requires the user to click **Generate resumes**; applications are never submitted.
+- **Planner and local execution trace:** A deterministic planner immediately answers greetings with “Hello!” and a fixed list of three core functions. It routes capability questions to the same list, job searches to the job-search role, and factual questions to the knowledge base. Unsupported requests do not call a tool. The terminal prints the plan, execution status, and LangSmith trace link; the web UI shows only the assistant message. Observable events are saved in `.apply-flow/traces.jsonl` without storing the full user message.
 - **Cited local knowledge base:** Ask factual questions about `about_me.md` or the top-level `docs/*.md` files. Apply Flow maintains a local SQLite inverted index at `.apply-flow/knowledge.db`, refreshes it when a source changes, cites file paths and line ranges, and says “I don't know” when the indexed sources do not support an answer.
 - **MCP tool server:** The optional stdio server exposes `search_local_knowledge(question)` to MCP-compatible hosts. It uses the same local index and citations as the app.
-- **Optional LangSmith tracing:** With the SDK and credentials configured, chat responses include a LangSmith trace link. The trace shows planner and role/retrieval spans; prompts and answer content are redacted before upload.
+- **Optional LangSmith tracing:** With the SDK and credentials configured, the terminal prints a LangSmith trace link for each chat run. The trace shows planner and role/retrieval spans; prompts and answer content are redacted before upload.
 - **Project records:** The capability map records current boundaries and two repairs. Standards cards and the data governance map describe handling rules and the resume-generation approval gate.
 
 ## Setup
@@ -132,7 +132,7 @@ LANGSMITH_API_KEY=your-langsmith-api-key
 LANGSMITH_PROJECT=apply-flow
 ```
 
-Run a CLI or web chat request. Its response includes the LangSmith trace URL when the run is recorded. Trace inputs and outputs are redacted; trace metadata is sent to the configured LangSmith project only when tracing is enabled. If tracing is not configured, requests still run locally and the response explains what is missing.
+Run a CLI or web chat request. The terminal prints the LangSmith trace URL when the run is recorded; the web UI displays only the assistant message. Trace inputs and outputs are redacted; trace metadata is sent to the configured LangSmith project only when tracing is enabled. If tracing is not configured, the terminal reports what is missing and the request still runs locally.
 
 ## Local files
 
